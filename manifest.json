@@ -1,7 +1,7 @@
 {
   "id": "lirr",
   "name": "Lirr",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "1.9.0",
   "description": "Crée une fiche de lecture pour chaque livre commencé dans Lirr et la tient à jour avec tes surlignages.",
   "author": "Arnaud Orsatelli",

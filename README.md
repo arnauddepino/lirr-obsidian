@@ -3,7 +3,7 @@
 Une fiche de lecture par livre commencé dans [Lirr](https://github.com/arnauddepino/Liseuse), créée et tenue à jour automatiquement :
 
 - **Propriétés** : titre, auteur, couverture, ISBN, genre, thèmes, éditeur, parution, langue, série, statut, progression, dates de début et de fin.
-- **Citations** : tous tes surlignages, dans l'ordre du livre, avec la note prise dans Lirr. Chaque citation a son identifiant de bloc (`^lirr-…`) : tu peux la citer ailleurs avec `[[Fiche#^lirr-…]]`.
+- **Citations** : tous tes surlignages, dans l'ordre du livre, avec la note prise dans Lirr. Chaque citation a son identifiant de bloc (`^lirr-…`), placé en fin de citation pour rester caché à la lecture comme en édition : tu peux la citer ailleurs avec `[[Fiche#^lirr-…]]`. Les fiches créées avant la 0.4.0 sont converties automatiquement à la synchronisation suivante, réflexions comprises.
 - **À toi** : « Pourquoi je lis ce livre », « Concepts », et tes réflexions sous chaque citation. Le plugin n'y touche jamais.
 
 Genre et thèmes viennent de la BnF (sujets Rameau, forme, classification Dewey). Gratuit, sans clé.

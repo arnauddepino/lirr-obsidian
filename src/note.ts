@@ -3,7 +3,8 @@
 //
 // Règle d'or : le plugin ne touche qu'à ce qui lui appartient.
 //   - les propriétés qu'il gère (voir ALWAYS et ONCE) ;
-//   - les blocs de citation, chacun délimité par sa ligne « > [!quote] » et son identifiant « ^lirr-… ».
+//   - les blocs de citation, chacun délimité par sa ligne « > [!quote] » et son identifiant « ^lirr-… »
+//     (en fin de dernière ligne de la citation ; les fiches d'avant la 0.4 l'avaient sur sa propre ligne).
 // Tout le reste (pourquoi je lis, concepts, réflexions sous les citations, autres sections)
 // appartient au lecteur et n'est jamais modifié.
 
@@ -95,14 +96,19 @@ export function noteName(b: Pick<LirrBook, 'title' | 'author'>): string {
 // ------------------------------------------------------------------ citations
 
 const QUOTE_HEAD = /^> \[!quote\][+-]?/
-const ID_LINE = /^\^(lirr-[a-z0-9]+)\s*$/
+const ID_LINE = /^\^(lirr-[a-z0-9]+)\s*$/ // ancien format : identifiant seul sur sa ligne, sous la citation
+const ID_INLINE = /^>.*\s\^(lirr-[a-z0-9]+)\s*$/ // format actuel : en fin de dernière ligne de la citation
 const HEADING = /^(#{1,6})\s/
 
 /** Identifiant de bloc Obsidian d'un surlignage (stable : tiré de son identifiant Lirr). */
 export const blockId = (annotationId: string) =>
   `lirr-${annotationId.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12)}`
 
-/** Lignes d'une citation, de l'en-tête « > [!quote] » à l'identifiant « ^lirr-… ». */
+/**
+ * Lignes d'une citation, de l'en-tête « > [!quote] » à sa dernière ligne, qui se termine par
+ * l'identifiant « ^lirr-… ». Placé dans le callout, il reste caché en Live Preview comme en Lecture
+ * (sur sa propre ligne, Obsidian l'affichait en Live Preview).
+ */
 export function renderQuote(a: LirrAnnotation, removed = false): string[] {
   // la page d'origine quand on la connaît (pour citer le livre), sinon la progression
   const at = a.page?.trim() ? `p. ${a.page.trim()}` : `${Math.round((a.progress ?? 0) * 100)} %`
@@ -112,23 +118,24 @@ export function renderQuote(a: LirrAnnotation, removed = false): string[] {
   const lines = [head, ...body]
   const note = a.note?.trim()
   if (note) lines.push('>', ...`**Note Lirr :** ${note}`.split(/\r?\n/).map((l) => (l.trim() ? `> ${l.trim()}` : '>')))
-  lines.push('', `^${blockId(a.id)}`)
+  lines[lines.length - 1] += ` ^${blockId(a.id)}`
   return lines
 }
 
 interface Block {
   id: string
   start: number // ligne « > [!quote] »
-  end: number // ligne « ^lirr-… »
+  end: number // ligne qui porte « ^lirr-… »
 }
 
 /** Blocs de citation gérés par le plugin, dans l'ordre du texte. */
 function findBlocks(lines: string[]): Block[] {
   const blocks: Block[] = []
   for (let i = 0; i < lines.length; i++) {
-    const m = ID_LINE.exec(lines[i])
+    const inline = ID_INLINE.exec(lines[i])
+    const m = inline ?? ID_LINE.exec(lines[i])
     if (!m) continue
-    let j = i - 1
+    let j = inline ? i : i - 1
     while (j >= 0 && !lines[j].trim()) j--
     // on remonte la citation jusqu'à son en-tête ; une citation écrite par le lecteur juste
     // au-dessus (sans ligne vide) reste à lui
@@ -149,6 +156,14 @@ function regionEnd(lines: string[], from: number, nextStart: number | undefined)
   const limit = nextStart ?? lines.length
   for (let i = from; i < limit; i++) if (HEADING.test(lines[i])) return i - 1
   return limit - 1
+}
+
+/**
+ * Une ligne vide après une citation : sans elle, Markdown rattacherait au callout la ligne écrite
+ * juste dessous (réflexion du lecteur), par continuation paresseuse.
+ */
+function separate(lines: string[], at: number) {
+  if (at < lines.length && lines[at].trim()) lines.splice(at, 0, '')
 }
 
 const before = (a: LirrAnnotation, b: LirrAnnotation) => a.progress - b.progress || a.createdAt - b.createdAt
@@ -176,7 +191,9 @@ export function updateQuotes(body: string, annotations: LirrAnnotation[]): strin
       const end = regionEnd(lines, b.end + 1, blocks[n + 1]?.start)
       const userWrote = lines.slice(b.end + 1, end + 1).some((l) => l.trim())
       if (userWrote) {
-        lines.splice(b.start, b.end - b.start + 1, ...renderQuote(a, true))
+        const q = renderQuote(a, true)
+        lines.splice(b.start, b.end - b.start + 1, ...q)
+        separate(lines, b.start + q.length)
       } else {
         lines.splice(b.start, end - b.start + 1)
         // pas de double ligne vide là où était la citation
@@ -185,7 +202,10 @@ export function updateQuotes(body: string, annotations: LirrAnnotation[]): strin
     } else {
       const fresh = renderQuote(a)
       const current = lines.slice(b.start, b.end + 1)
-      if (current.join('\n') !== fresh.join('\n')) lines.splice(b.start, b.end - b.start + 1, ...fresh)
+      if (current.join('\n') !== fresh.join('\n')) {
+        lines.splice(b.start, b.end - b.start + 1, ...fresh)
+        separate(lines, b.start + fresh.length)
+      }
     }
   }
 
