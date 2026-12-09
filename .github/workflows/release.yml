@@ -1,8 +1,10 @@
-# Publie une version du plugin (installable avec BRAT) à chaque étiquette, ex. « 0.1.0 ».
+# Publie une version du plugin (installable avec BRAT) quand le numéro de manifest.json change.
 name: Publier une version
 on:
   push:
-    tags: ['*']
+    branches: [main]
+    paths: [manifest.json]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -13,9 +15,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - run: gh release create "$GITHUB_REF_NAME" main.js manifest.json --title "$GITHUB_REF_NAME" --notes "Lirr pour Obsidian $GITHUB_REF_NAME"
+      - name: Numéro de version
+        id: v
+        run: echo "version=$(node -p "require('./manifest.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Déjà publiée ?
+        id: exists
+        run: |
+          if gh release view "${{ steps.v.outputs.version }}" > /dev/null 2>&1; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.exists.outputs.yes != 'true'
+        run: npm ci && npm test && npm run build
+      - if: steps.exists.outputs.yes != 'true'
+        run: gh release create "${{ steps.v.outputs.version }}" main.js manifest.json --target "$GITHUB_SHA" --title "${{ steps.v.outputs.version }}" --notes "Lirr pour Obsidian ${{ steps.v.outputs.version }}"
         env:
           GH_TOKEN: ${{ github.token }}

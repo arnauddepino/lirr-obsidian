@@ -35,4 +35,4 @@ npm test        # logique des fiches et lecture des notices BnF / Open Library
 npm run build   # main.js
 ```
 
-Pour publier une version : mettre le numéro dans `manifest.json`, `package.json` et `versions.json`, puis pousser une étiquette du même numéro (`git tag 0.1.1 && git push --tags`).
+Pour publier une version : changer le numéro dans `manifest.json`, `package.json` et `versions.json`, puis pousser sur `main`. L'action « Publier une version » construit le plugin et crée la version GitHub que BRAT installe.
