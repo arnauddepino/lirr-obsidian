@@ -110,6 +110,11 @@ test('surlignage supprimé dans Lirr : retiré s’il n’y a pas de réflexion,
   assert.equal(updateQuotes(out, [{ ...A, deleted: true }, { ...B, deleted: true }, C]), out)
 })
 
+test('page du PDF d’origine à la place du pourcentage', () => {
+  const out = updateQuotes(body0, [{ ...A, page: '70-71' }])
+  assert.ok(out.includes('> [!quote] Chapitre 1 · p. 70-71\n> Première citation.'))
+})
+
 test('note Lirr reprise sous la citation, signets ignorés, surlignage inconnu laissé tel quel', () => {
   const withNote = ann('dddd-4444', 0.2, 'Avec note.', { note: 'à creuser' })
   const out = updateQuotes(body0, [withNote, ann('eeee-5555', 0.25, 'signet', { kind: 'bookmark' })])

@@ -25,6 +25,7 @@ export interface LirrAnnotation {
   text: string
   note: string
   chapter: string
+  page?: string // page imprimée du PDF d'origine (livres convertis depuis un PDF), ex. « 70-71 »
   progress: number
   color?: string
   createdAt: number
@@ -103,8 +104,9 @@ export const blockId = (annotationId: string) =>
 
 /** Lignes d'une citation, de l'en-tête « > [!quote] » à l'identifiant « ^lirr-… ». */
 export function renderQuote(a: LirrAnnotation, removed = false): string[] {
-  const pct = `${Math.round((a.progress ?? 0) * 100)} %`
-  const where = [a.chapter?.trim(), pct].filter(Boolean).join(' · ')
+  // la page d'origine quand on la connaît (pour citer le livre), sinon la progression
+  const at = a.page?.trim() ? `p. ${a.page.trim()}` : `${Math.round((a.progress ?? 0) * 100)} %`
+  const where = [a.chapter?.trim(), at].filter(Boolean).join(' · ')
   const head = removed ? `> [!quote]- Retiré de Lirr · ${where}` : `> [!quote] ${where}`
   const body = a.text.trim().split(/\r?\n/).map((l) => (l.trim() ? `> ${l.trim()}` : '>'))
   const lines = [head, ...body]
