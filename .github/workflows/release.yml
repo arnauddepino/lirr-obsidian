@@ -1,0 +1,21 @@
+# Publie une version du plugin (installable avec BRAT) à chaque étiquette, ex. « 0.1.0 ».
+name: Publier une version
+on:
+  push:
+    tags: ['*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: gh release create "$GITHUB_REF_NAME" main.js manifest.json --title "$GITHUB_REF_NAME" --notes "Lirr pour Obsidian $GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
