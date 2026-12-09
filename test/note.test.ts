@@ -118,7 +118,7 @@ test('page du PDF d’origine à la place du pourcentage', () => {
 test('note Lirr reprise sous la citation, signets ignorés, surlignage inconnu laissé tel quel', () => {
   const withNote = ann('dddd-4444', 0.2, 'Avec note.', { note: 'à creuser' })
   const out = updateQuotes(body0, [withNote, ann('eeee-5555', 0.25, 'signet', { kind: 'bookmark' })])
-  assert.ok(out.includes('> Avec note.\n>\n> **Note Lirr :** à creuser\n\n^lirr-dddd4444'))
+  assert.ok(out.includes('> Avec note.\n>\n> **Note Lirr :** à creuser ^lirr-dddd4444'))
   assert.ok(!out.includes('signet'))
   // le surlignage n'est pas (encore) dans les données reçues : la citation reste
   assert.equal(updateQuotes(out, []), out)
@@ -183,4 +183,33 @@ test('fiche neuve : sections du lecteur en tête, résumé replié en bas, pas d
   const out = updateQuotes(body, [A])
   assert.ok(out.indexOf('Première citation.') < out.indexOf('## À propos du livre'))
   assert.ok(!newNoteBody({}).includes('À propos'))
+})
+
+test('identifiant dans la citation : caché en Live Preview, en fin de dernière ligne', () => {
+  const out = updateQuotes(body0, [A])
+  assert.ok(out.includes(`> [!quote] Chapitre 1 · 10 %\n> Première citation. ^${blockId(A.id)}\n`))
+  assert.ok(!out.includes(`\n^${blockId(A.id)}`))
+})
+
+test('ancien format (identifiant sur sa ligne) converti sans perdre ni dupliquer la réflexion', () => {
+  const old = (a: LirrAnnotation, reflection: string) =>
+    `> [!quote] Chapitre 1 · ${Math.round(a.progress * 100)} %\n> ${a.text}\n\n^${blockId(a.id)}\n${reflection}`
+  // réflexion collée sous l'identifiant (A), ou après une ligne vide (B)
+  const before = `## Citations\n\n${old(A, 'Collée juste dessous.\n')}\n${old(B, '\nAprès une ligne vide.\n')}`
+  const out = updateQuotes(before, [A, B])
+  assert.equal(
+    out,
+    `## Citations\n\n> [!quote] Chapitre 1 · 10 %\n> Première citation. ^${blockId(A.id)}\n\nCollée juste dessous.\n\n` +
+      `> [!quote] Chapitre 1 · 50 %\n> Deuxième citation. ^${blockId(B.id)}\n\nAprès une ligne vide.\n`,
+  )
+  // stable : une deuxième synchronisation ne change rien, aucun doublon
+  assert.equal(updateQuotes(out, [A, B]), out)
+  assert.equal(out.split(blockId(A.id)).length, 2)
+})
+
+test('nouveau format : un surlignage supprimé avec réflexion reste, marqué, sans avaler la réflexion', () => {
+  let note = updateQuotes(body0, [A, B])
+  note = note.replace(`^${blockId(A.id)}\n`, `^${blockId(A.id)}\n\nMa réflexion.\n`)
+  const out = updateQuotes(note, [{ ...A, deleted: true }, B])
+  assert.ok(out.includes(`> [!quote]- Retiré de Lirr · Chapitre 1 · 10 %\n> Première citation. ^${blockId(A.id)}\n\nMa réflexion.`))
 })

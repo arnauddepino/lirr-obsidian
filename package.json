@@ -1,6 +1,6 @@
 {
   "name": "lirr-obsidian",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Fiches de lecture Obsidian créées et tenues à jour depuis Lirr",
