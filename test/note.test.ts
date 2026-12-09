@@ -1,14 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  authorName,
   blockId,
-  ensureCover,
+  cleanDescription,
   frontmatterPatch,
   isStarted,
   newNoteBody,
   noteName,
   splitFrontmatter,
   updateQuotes,
+  year,
   type LirrAnnotation,
   type LirrBook,
 } from '../src/note.ts'
@@ -34,7 +36,7 @@ const body0 = newNoteBody({})
 
 test('nom de fiche : Auteur - Titre, sans caractères interdits', () => {
   assert.equal(noteName({ title: "L'Étranger", author: 'Albert Camus' }), "Albert Camus - L'Étranger")
-  assert.equal(noteName({ title: 'Sapiens: une brève histoire', author: 'Harari, Yuval' }), 'Harari - Sapiens une brève histoire')
+  assert.equal(noteName({ title: 'Sapiens: une brève histoire', author: 'Harari, Yuval' }), 'Yuval Harari - Sapiens une brève histoire')
   assert.equal(noteName({ title: 'Sans auteur', author: '' }), 'Sans auteur')
 })
 
@@ -149,11 +151,31 @@ test('propriétés : tenues à jour ou remplies une seule fois, jamais réécrit
   assert.deepEqual(done, { statut: 'terminé', progression: 100, fin: '2026-12-20' })
 })
 
-test('propriétés et corps séparés ; couverture ajoutée une seule fois', () => {
+test('propriétés et corps séparés', () => {
   const { front, body } = splitFrontmatter('---\nlirr: x\n---\n## Citations\n')
   assert.equal(front, '---\nlirr: x\n---\n')
   assert.equal(body, '## Citations\n')
-  const withCover = ensureCover(body, 'Lectures/Couvertures/x.jpg')
-  assert.ok(withCover.startsWith('![[Lectures/Couvertures/x.jpg|180]]\n\n## Citations'))
-  assert.equal(ensureCover(withCover, 'Lectures/Couvertures/x.jpg'), withCover)
+})
+
+test('auteurs, année et résumé remis au propre', () => {
+  assert.equal(authorName('Bradbury,Ray'), 'Ray Bradbury')
+  assert.equal(authorName('Harari, Yuval Noah'), 'Yuval Noah Harari')
+  assert.equal(authorName('Albert Camus'), 'Albert Camus')
+  assert.equal(authorName('Deleuze, Gilles ; Guattari, Félix'), 'Gilles Deleuze, Félix Guattari')
+  assert.equal(noteName({ title: 'Fahrenheit 451', author: 'Bradbury,Ray' }), 'Ray Bradbury - Fahrenheit 451')
+  assert.equal(year('2006-03-01T23:00:00+00:00'), '2006')
+  assert.equal(year('1953'), '1953')
+  assert.equal(year(undefined), undefined)
+  assert.equal(cleanDescription('Porté à l’écran par Truffaut. http://www.amazon.fr/x/dp/2070415732'), 'Porté à l’écran par Truffaut.')
+})
+
+test('fiche neuve : sections du lecteur en tête, résumé replié en bas, pas d’image', () => {
+  const body = newNoteBody({ description: 'Un résumé. https://boutique.example/x' })
+  const order = ['## Pourquoi je lis ce livre', '## Concepts', '## Citations', '## À propos du livre', "> [!abstract]- Résumé de l'éditeur", '> Un résumé.'].map((t) => body.indexOf(t))
+  assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), body)
+  assert.ok(!body.includes('![[') && !body.includes('http'))
+  // une citation arrive dans « Citations », pas sous le résumé
+  const out = updateQuotes(body, [A])
+  assert.ok(out.indexOf('Première citation.') < out.indexOf('## À propos du livre'))
+  assert.ok(!newNoteBody({}).includes('À propos'))
 })

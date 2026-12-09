@@ -6,7 +6,13 @@ Une fiche de lecture par livre commencé dans [Lirr](https://github.com/arnaudde
 - **Citations** : tous tes surlignages, dans l'ordre du livre, avec la note prise dans Lirr. Chaque citation a son identifiant de bloc (`^lirr-…`) : tu peux la citer ailleurs avec `[[Fiche#^lirr-…]]`.
 - **À toi** : « Pourquoi je lis ce livre », « Concepts », et tes réflexions sous chaque citation. Le plugin n'y touche jamais.
 
-Genre et thèmes viennent de la BnF (sujets Rameau, forme, classification Dewey), puis d'Open Library en dernier recours. Gratuit, sans clé.
+Genre et thèmes viennent de la BnF (sujets Rameau, forme, classification Dewey). Gratuit, sans clé.
+
+La fiche commence par ce que tu écris (pourquoi, concepts, citations) ; le résumé de l'éditeur est en bas, replié. Les propriétés restent en tête du fichier (c'est la règle d'Obsidian) : pour ne plus les voir dans la note, Paramètres > Éditeur > Propriétés dans le document > Masquées. Elles restent consultables dans le panneau latéral « Propriétés du fichier ».
+
+## Bibliothèque en couvertures
+
+Le plugin crée une fois `Lectures/Bibliothèque.base` : une vue en cartes (Bases, intégré à Obsidian) avec la couverture de chaque livre, groupée par statut ; un clic sur une couverture ouvre la fiche. Une seconde vue « Tableau » liste titre, auteur, genre, statut, progression et dates. Arrange-la comme tu veux : elle n'est jamais réécrite.
 
 ## Règles de mise à jour
 

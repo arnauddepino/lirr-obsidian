@@ -1,5 +1,6 @@
 // Genre et thèmes d'un livre d'après son ISBN : catalogue de la BnF (sujets Rameau, forme,
-// classification Dewey), puis Open Library en dernier recours. Gratuit, sans clé.
+// classification Dewey). Gratuit, sans clé. Open Library a été écarté : ses sujets, souvent en
+// anglais ou en espagnol et très bruts (« girl next door »), salissaient plus qu'ils n'aidaient.
 // Analyse pure (testée à part) ; les requêtes sont faites par le plugin.
 
 import type { Extra } from './note.ts'
@@ -10,8 +11,6 @@ export const bnfUrl = (isbn13: string) => {
   if (ten) q.push(`bib.isbn all "${ten}"`) // la BnF n'indexe souvent que l'ISBN-10 des livres anciens
   return `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=unimarcXchange&maximumRecords=1&query=${encodeURIComponent(q.join(' or '))}`
 }
-
-export const openLibraryUrl = (isbn13: string) => `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn13}&format=json&jscmd=data`
 
 /** ISBN-10 correspondant à un ISBN-13 en 978, ou null. */
 export function isbn10(isbn13: string): string | null {
@@ -78,14 +77,4 @@ export function parseBnf(xml: string): Extra {
   const uniq = [...new Set(themes)].slice(0, 10)
   if (uniq.length) extra.themes = uniq
   return extra
-}
-
-/** Sujets d'Open Library (en anglais, souvent bruts) : utilisés seulement si la BnF n'a rien. */
-export function parseOpenLibrary(json: unknown, isbn13: string): Extra {
-  const rec = (json as Record<string, { subjects?: { name?: string }[] }>)?.[`ISBN:${isbn13}`]
-  const themes = (rec?.subjects ?? [])
-    .map((s) => s?.name?.trim() ?? '')
-    .filter((s) => s && s.length <= 60 && !/^(accessible|protected|in library|lending|open library|nyt:)/i.test(s))
-  const uniq = [...new Set(themes)].slice(0, 8)
-  return uniq.length ? { themes: uniq } : {}
 }

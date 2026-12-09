@@ -2,9 +2,8 @@
 // les surlignages. Le plugin lit le serveur Lirr ; il n'y écrit jamais.
 
 import { App, Notice, Plugin, PluginSettingTab, Setting, TFile, normalizePath, requestUrl, stringifyYaml } from 'obsidian'
-import { bnfUrl, openLibraryUrl, parseBnf, parseOpenLibrary } from './enrich.ts'
+import { bnfUrl, parseBnf } from './enrich.ts'
 import {
-  ensureCover,
   frontmatterPatch,
   isStarted,
   newNoteBody,
@@ -27,6 +26,7 @@ interface Settings {
   intervalMin: number
   enriched: Record<string, true> // livres déjà complétés par la BnF / Open Library
   covers: Record<string, number> // version de couverture déjà enregistrée dans le coffre
+  baseCreated: boolean // bibliothèque en cartes déjà proposée (on ne la recrée pas si le lecteur l'a supprimée)
 }
 
 const DEFAULTS: Settings = {
@@ -39,7 +39,46 @@ const DEFAULTS: Settings = {
   intervalMin: 5,
   enriched: {},
   covers: {},
+  baseCreated: false,
 }
+
+/**
+ * Bibliothèque en cartes (Bases, intégré à Obsidian) : une carte par fiche, avec sa couverture ;
+ * un clic ouvre la fiche. Créée une fois ; le lecteur l'arrange ensuite comme il veut.
+ */
+const LIBRARY_BASE = `filters:
+  and:
+    - file.hasProperty("lirr")
+views:
+  - type: cards
+    name: Couvertures
+    groupBy:
+      property: note.statut
+      direction: ASC
+    order:
+      - note.titre
+      - note.auteur
+      - note.progression
+    sort:
+      - property: note.debut
+        direction: DESC
+    image: note.couverture
+    imageAspectRatio: 1.5
+    cardSize: 150
+  - type: table
+    name: Tableau
+    order:
+      - note.titre
+      - note.auteur
+      - note.genre
+      - note.statut
+      - note.progression
+      - note.debut
+      - note.fin
+    sort:
+      - property: note.debut
+        direction: DESC
+`
 
 interface CatalogEntry {
   id: string
@@ -142,6 +181,7 @@ export default class LirrPlugin extends Plugin {
       const anns = new Map<string, LirrAnnotation[]>()
       for (const a of data.annotations) if (a.kind === 'highlight') anns.set(a.bookId, [...(anns.get(a.bookId) ?? []), a])
       const notes = this.indexNotes()
+      await this.ensureLibrary()
 
       for (const b of data.books) {
         if (b.deleted) continue
@@ -177,6 +217,16 @@ export default class LirrPlugin extends Plugin {
     return map
   }
 
+  private async ensureLibrary() {
+    if (this.settings.baseCreated) return
+    const folder = normalizePath(this.settings.folder || 'Lectures')
+    const path = normalizePath(`${folder}/Bibliothèque.base`)
+    await this.ensureFolder(folder)
+    if (!this.app.vault.getAbstractFileByPath(path)) await this.app.vault.create(path, LIBRARY_BASE)
+    this.settings.baseCreated = true
+    await this.save()
+  }
+
   private async ensureFolder(path: string) {
     if (!this.app.vault.getAbstractFileByPath(path)) await this.app.vault.createFolder(path).catch(() => {})
   }
@@ -193,9 +243,9 @@ export default class LirrPlugin extends Plugin {
     } catch {
       // pas grave : la fiche se complétera au passage suivant
     }
-    const extra = await this.enrich(b.id, info)
+    const extra = await this.enrich(b.id, info, true)
     const fm = frontmatterPatch({}, b, info, extra, coverPath)
-    const content = `---\n${stringifyYaml(fm)}---\n${newNoteBody({ coverPath, description: info?.description })}`
+    const content = `---\n${stringifyYaml(fm)}---\n${newNoteBody({ description: info?.description })}`
 
     let path = normalizePath(`${folder}/${noteName(b)}.md`)
     for (let n = 2; ; n++) {
@@ -212,17 +262,13 @@ export default class LirrPlugin extends Plugin {
   private async updateNote(file: TFile, b: LirrBook, entry: CatalogEntry | undefined, anns: LirrAnnotation[], fresh: boolean): Promise<boolean> {
     let changed = false
     const coverPath = await this.saveCover(b.id, entry)
-    // 1. Corps : citations (et couverture arrivée après la création de la fiche)
+    // 1. Corps : citations
     const { body } = splitFrontmatter(await this.app.vault.read(file))
-    let next = updateQuotes(body, anns)
-    if (coverPath) next = ensureCover(next, coverPath)
-    if (next !== body) {
+    if (updateQuotes(body, anns) !== body) {
       // relecture au moment d'écrire : si la fiche a changé entre-temps (frappe, synchro), on recalcule
       await this.app.vault.process(file, (current) => {
         const parts = splitFrontmatter(current)
-        let out = updateQuotes(parts.body, anns)
-        if (coverPath) out = ensureCover(out, coverPath)
-        return parts.front + out
+        return parts.front + updateQuotes(parts.body, anns)
       })
       changed = true
     }
@@ -264,18 +310,17 @@ export default class LirrPlugin extends Plugin {
     }
   }
 
-  /** Genre et thèmes d'après l'ISBN (BnF, puis Open Library), une seule fois par livre. */
+  /**
+   * Genre et thèmes d'après l'ISBN (BnF), une seule fois par livre ; toujours à la création d'une
+   * fiche (une fiche supprimée puis recréée est complétée à nouveau).
+   */
   private enrichCache = new Map<string, Extra>()
-  private async enrich(id: string, info: BookInfo | undefined): Promise<Extra | undefined> {
+  private async enrich(id: string, info: BookInfo | undefined, force = false): Promise<Extra | undefined> {
     if (this.enrichCache.has(id)) return this.enrichCache.get(id)
-    if (this.settings.enriched[id] || !info?.isbn) return undefined
+    if ((this.settings.enriched[id] && !force) || !info?.isbn) return undefined
     let extra: Extra = {}
     try {
       extra = parseBnf((await requestUrl({ url: bnfUrl(info.isbn), throw: false })).text)
-      if (!extra.themes?.length) {
-        const ol = await requestUrl({ url: openLibraryUrl(info.isbn), throw: false })
-        if (ol.status === 200) extra = { ...extra, ...parseOpenLibrary(ol.json, info.isbn), genre: extra.genre }
-      }
     } catch {
       return undefined // hors ligne : on réessaiera
     }

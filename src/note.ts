@@ -53,6 +53,32 @@ export const isQuote = (a: LirrAnnotation) => a.kind === 'highlight' && !!a.text
 
 // ------------------------------------------------------------------ nom de fichier
 
+/**
+ * Auteur(s) lisible(s) : « Bradbury,Ray » devient « Ray Bradbury », « Harari, Yuval Noah »
+ * devient « Yuval Noah Harari ». Plusieurs auteurs séparés par « ; » ou « & » restent séparés.
+ */
+export function authorName(raw: string): string {
+  return (raw ?? '')
+    .split(/\s*(?:;|&)\s*/)
+    .map((a) => {
+      const parts = a.split(',').map((x) => x.trim()).filter(Boolean)
+      return parts.length === 2 ? `${parts[1]} ${parts[0]}` : a.trim()
+    })
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** Année de parution (« 2006-03-01T23:00:00+00:00 » devient « 2006 »). */
+export const year = (published: string | undefined) => /\b(1\d{3}|20\d{2})\b/.exec(published ?? '')?.[1]
+
+/** Résumé sans liens de boutique ni adresses web. */
+export const cleanDescription = (d: string | undefined) =>
+  (d ?? '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+
 /** « Auteur - Titre », sans les caractères interdits dans un nom de fichier ou un lien Obsidian. */
 export function noteName(b: Pick<LirrBook, 'title' | 'author'>): string {
   const clean = (s: string) =>
@@ -61,7 +87,7 @@ export function noteName(b: Pick<LirrBook, 'title' | 'author'>): string {
       .replace(/\s+/g, ' ')
       .trim()
   const title = clean(b.title) || 'Sans titre'
-  const author = clean(b.author.split(/\s*[,;&]\s*/)[0] ?? '') // premier auteur seulement
+  const author = clean(authorName(b.author).split(', ')[0] ?? '') // premier auteur seulement
   return (author ? `${author} - ${title}` : title).slice(0, 120).trim()
 }
 
@@ -210,14 +236,15 @@ function appendToQuotesSection(lines: string[], quote: string[]): string[] {
 
 // ------------------------------------------------------------------ fiche complète
 
-/** Corps d'une nouvelle fiche (les propriétés sont posées à part). */
-export function newNoteBody(opts: { coverPath?: string; description?: string }): string {
-  const parts: string[] = []
-  if (opts.coverPath) parts.push(`![[${opts.coverPath}|180]]`, '')
-  if (opts.description) {
-    parts.push("> [!abstract]- Résumé de l'éditeur", ...opts.description.split(/\r?\n/).map((l) => `> ${l}`), '')
-  }
-  parts.push('## Pourquoi je lis ce livre', '', '', '## Concepts', '', '- ', '', '## Citations', '')
+/**
+ * Corps d'une nouvelle fiche (les propriétés sont posées à part). Ce que le lecteur écrit vient
+ * en premier ; le résumé de l'éditeur, en bas, replié. La couverture n'est pas dans la note :
+ * elle sert à la bibliothèque en cartes.
+ */
+export function newNoteBody(opts: { description?: string }): string {
+  const parts = ['## Pourquoi je lis ce livre', '', '', '## Concepts', '', '- ', '', '## Citations', '']
+  const description = cleanDescription(opts.description)
+  if (description) parts.push('## À propos du livre', '', "> [!abstract]- Résumé de l'éditeur", ...description.split(/\r?\n/).map((l) => `> ${l}`), '')
   return parts.join('\n')
 }
 
@@ -225,12 +252,6 @@ export function newNoteBody(opts: { coverPath?: string; description?: string }):
 export function splitFrontmatter(content: string): { front: string; body: string } {
   const m = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(content)
   return m ? { front: m[0], body: content.slice(m[0].length) } : { front: '', body: content }
-}
-
-/** Ajoute l'image de couverture en tête du corps si aucune n'y figure (couverture arrivée après la fiche). */
-export function ensureCover(body: string, coverPath: string): string {
-  if (body.includes(`![[${coverPath}`)) return body
-  return `![[${coverPath}|180]]\n\n${body.replace(/^\n+/, '')}`
 }
 
 // ------------------------------------------------------------------ propriétés
@@ -267,14 +288,14 @@ export function frontmatterPatch(
   }
   always('lirr', b.id)
   once('titre', info?.subtitle ? `${b.title} : ${info.subtitle}` : b.title)
-  once('auteur', b.author)
+  once('auteur', authorName(b.author))
   once('couverture', coverPath ? `[[${coverPath}]]` : undefined)
   once('isbn', info?.isbn)
   once('genre', extra?.genre)
   const themes = [...new Set([...(info?.subjects ?? []), ...(extra?.themes ?? [])])].slice(0, 12)
   once('themes', themes)
   once('editeur', info?.publisher)
-  once('parution', info?.published)
+  once('parution', year(info?.published))
   once('serie', info?.series ? (info.seriesIndex ? `${info.series} (${info.seriesIndex})` : info.series) : undefined)
   once('langue', info?.language)
   always('statut', b.finished ? 'terminé' : 'en cours')

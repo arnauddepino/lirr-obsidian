@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { bnfUrl, isbn10, parseBnf, parseOpenLibrary } from '../src/enrich.ts'
+import { bnfUrl, isbn10, parseBnf } from '../src/enrich.ts'
 
 const fixture = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8')
 
@@ -25,10 +25,4 @@ test('BnF : la forme de l’œuvre prime (1984 : Romans)', () => {
 
 test('BnF : aucune notice, rien', () => {
   assert.deepEqual(parseBnf('<x><numberOfRecords>0</numberOfRecords></x>'), {})
-})
-
-test('Open Library : sujets nettoyés', () => {
-  const ol = parseOpenLibrary(JSON.parse(fixture('ol-1984.json')), '9782070368228')
-  assert.ok(ol.themes && ol.themes.length > 0 && ol.themes.length <= 8)
-  assert.deepEqual(parseOpenLibrary({}, '9782070368228'), {})
 })
